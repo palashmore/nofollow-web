@@ -12,8 +12,8 @@ import { STATUS, REL, FINAL, ENGINE } from '../utils/constants.mjs';
  * - Zero impact on Non-Followers automation
  */
 export class PendingRequestCancellationEngine extends AutomationController {
-  constructor({ ig, checkpoint, logger, getSettings, accountService, whitelist }) {
-    super({ ig, checkpoint, logger, getSettings, job: 'cancel', whitelist });
+  constructor({ ig, checkpoint, logger, getSettings, accountService, whitelist, actionsSince }) {
+    super({ ig, checkpoint, logger, getSettings, job: 'cancel', whitelist, actionsSince });
     this.accountService = accountService;
   }
 

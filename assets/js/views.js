@@ -886,7 +886,8 @@ export function settingsView(el) {
       ${num('errorThreshold', 'Failure streak limit', 'Consecutive failures before a safety pause', 2, 50)}</div>
       <h2 style="margin-top:20px">Safety &amp; Rate Limits</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">
       ${num('hourlyLimit', 'Hourly action limit', 'Max actions in rolling 60 min, 10 to 200', 10, 200)}
-      ${num('cooldownMinutes', 'Auto-cooldown duration (minutes)', 'Pause duration after reaching limit, 5 to 120', 5, 120)}</div>
+      ${num('cooldownMinutes', 'Auto-cooldown duration (minutes)', 'Pause duration after reaching limit, 5 to 120', 5, 120)}
+      ${num('dailyLimit', 'Daily action limit', 'Max verified actions in rolling 24 h, all jobs together, 10 to 2000', 10, 2000)}</div>
       <h2 style="margin-top:20px">Application</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">
       <label class="field">Browser<select id="s-browserChannel"><option value="chrome">Google Chrome</option><option value="msedge">Microsoft Edge</option><option value="">Playwright Chromium</option></select><span>Applies after the app restarts</span></label>
       <label class="field">Luxury Theme<select id="s-theme">
@@ -909,7 +910,7 @@ export function settingsView(el) {
   $('#s-actionIntervalSec', el).addEventListener('input', () => { const m = Object.entries(PROFILES).find(([, p]) => p.intervalSec === +$('#s-actionIntervalSec', el).value); $('#s-executionProfile', el).value = m ? m[0] : 'custom'; rate(); });
   rate();
   $('#save', el).addEventListener('click', async () => {
-    const body = {}; for (const k of ['actionIntervalSec', 'navigationTimeoutSec', 'elementTimeoutSec', 'maxAttempts', 'maxPerRun', 'errorThreshold', 'hourlyLimit', 'cooldownMinutes']) body[k] = $(`#s-${k}`, el).value === '' ? NaN : Number($(`#s-${k}`, el).value);
+    const body = {}; for (const k of ['actionIntervalSec', 'navigationTimeoutSec', 'elementTimeoutSec', 'maxAttempts', 'maxPerRun', 'errorThreshold', 'hourlyLimit', 'cooldownMinutes', 'dailyLimit']) body[k] = $(`#s-${k}`, el).value === '' ? NaN : Number($(`#s-${k}`, el).value);
     body.browserChannel = $('#s-browserChannel', el).value; body.theme = $('#s-theme', el).value;
     try { await post('/api/settings', body); await hooks.refresh(); toast('Settings saved', 'ok'); } catch (e) { toast(e.message, 'err'); }
   });

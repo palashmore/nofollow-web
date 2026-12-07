@@ -190,6 +190,32 @@ test('Hourly action limit and cooldown tracking in AutomationController snapshot
   assert.equal(engine.actionTimestamps.length, 1);
 });
 
+test('Daily action limit: counted from persisted history across jobs, engine waits instead of acting', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-daily-'));
+  const cp = new CheckpointService(path.join(dir, 's.json'));
+  const other = new CheckpointService(path.join(dir, 'other.json'));
+  for (let i = 0; i < 6; i++) other.set(`old${i}`, { status: 'CANCELLED', lastAttemptAt: new Date().toISOString() });
+  for (let i = 0; i < 4; i++) cp.set(`done${i}`, { status: 'UNFOLLOWED', lastAttemptAt: new Date().toISOString() });
+  cp.set('stale', { status: 'UNFOLLOWED', lastAttemptAt: new Date(Date.now() - 25 * 3600 * 1000).toISOString() });
+  assert.equal(cp.actionsSince(Date.now() - 24 * 3600 * 1000), 4, 'an action from 25 h ago is outside the window');
+
+  const ig = fake({ a: 'FOLLOWING' }, { unfollowResult: 'NOT_FOLLOWING' });
+  const cfg = { executionProfile: 'custom', actionIntervalSec: 0, navigationTimeoutSec: 30, elementTimeoutSec: 10, maxAttempts: 2, maxPerRun: 1000, errorThreshold: 3, dailyLimit: 10 };
+  const engine = new AutomationController({ ig, checkpoint: cp, logger: new Logger(dir), getSettings: () => cfg, job: 'unfollow',
+    actionsSince: t => cp.actionsSince(t) + other.actionsSince(t) });
+  assert.equal(engine.snapshot().dailyActions, 10);
+
+  await engine.start(['a']);
+  await new Promise(r => setTimeout(r, 700));
+  assert.equal(engine.status, 'RUNNING');
+  assert.equal(ig.calls.inspect.length, 0, 'no profile is opened while the daily limit is reached');
+  assert.match(engine.snapshot().operation, /Daily action limit/);
+
+  cfg.dailyLimit = 11;   // room again: the waiting engine continues on its own
+  await untilIdle(engine);
+  assert.equal(cp.statusOf('a'), 'UNFOLLOWED');
+});
+
 test('AccountService: re-importing data preserves Whitelist and Profile Metadata without resetting', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-reimport-'));
   const importFile = path.join(dir, 'import.json');

@@ -6,8 +6,9 @@ import { parseExportFile, buildModel } from '../src/services/export-parser.mjs';
 import { AccountService } from '../src/services/account-service.mjs';
 import { CheckpointService } from '../src/services/checkpoint-service.mjs';
 
-test('Non-Followers Regression: calculations match ground truth exactly', () => {
-  const exportDir = 'C:/Users/lenovo/Downloads/instagram-palash_more-2026-11-07-WFz6R9Dp/connections/followers_and_following';
+// Ground-truth export of the author's account; set NF_EXPORT_DIR to run it on another machine.
+const exportDir = process.env.NF_EXPORT_DIR || 'C:/Users/lenovo/Downloads/instagram-palash_more-2026-11-07-WFz6R9Dp/connections/followers_and_following';
+test('Non-Followers Regression: calculations match ground truth exactly', { skip: !fs.existsSync(exportDir) && 'real export not present on this machine' }, () => {
   const followersHtml = fs.readFileSync(path.join(exportDir, 'followers_1.html'), 'utf8');
   const followingHtml = fs.readFileSync(path.join(exportDir, 'following.html'), 'utf8');
   const origArchive = path.join(exportDir, 'pending_follow_requests.html.orig-archive');

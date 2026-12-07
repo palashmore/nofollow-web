@@ -3,6 +3,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { atomicWriteJson, readJson } from '../utils/file-manager.mjs';
 import { STATUS, FINAL } from '../utils/constants.mjs';
+import { ACTED } from './checkpoint-service.mjs';
 
 const MAX_RUNS = 100;
 
@@ -57,6 +58,9 @@ export class PendingRequestStateService {
     const st = this.statusOf(username);
     return PENDING_FINAL_STATUSES.has(st) || FINAL.has(st);
   }
+
+  /** Verified cancellations since time `t` (ms): the persisted basis of the daily limit. */
+  actionsSince(t) { return Object.values(this.state.accounts).filter(a => ACTED.has(a.status) && Date.parse(a.lastAttemptAt) >= t).length; }
 
   save() {
     atomicWriteJson(this.file, this.state);

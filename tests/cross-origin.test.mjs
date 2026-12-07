@@ -74,6 +74,15 @@ test('Cross-Origin & PNA: preflight OPTIONS and authentication from Vercel', asy
     // 6. Direct loopback request without token succeeds (local dashboard)
     const loopback = await fetch(`${base}/api/state`);
     assert.equal(loopback.status, 200, 'Direct loopback request succeeds without token');
+
+    // 7. Static files and screenshots are never shared cross-origin, and cannot escape their folder
+    const asset = await fetch(`${base}/index.html`, { headers: { 'Origin': origin } });
+    assert.equal(asset.status, 200);
+    assert.equal(asset.headers.get('access-control-allow-origin'), null, 'no CORS on static files');
+    const escape = await fetch(`${base}/shots/../../package.json`.replace('/../../', '/%2E%2E/%2E%2E/'));
+    assert.equal(escape.status, 404, 'path traversal out of logs/shots is refused');
+    const escape2 = await fetch(`${base}/assets/%2E%2E/package.json`);
+    assert.equal(escape2.status, 404, 'path traversal out of assets is refused');
   } finally {
     app.server.closeAllConnections?.();
     app.server.close();

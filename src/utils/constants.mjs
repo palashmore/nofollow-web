@@ -73,11 +73,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   errorThreshold: 8,               // consecutive FAILED accounts before a safety pause
   hourlyLimit: 60,                 // max actions within rolling 60 minutes before auto-cooldown
   cooldownMinutes: 20,             // duration of auto-cooldown pause in minutes
+  dailyLimit: 150,                 // max verified actions (all jobs together) in rolling 24 h; survives restarts
   browserChannel: 'chrome',
   theme: 'dark',
 });
 export const SETTING_LIMITS = Object.freeze({
   actionIntervalSec: [2, 600], navigationTimeoutSec: [10, 120], elementTimeoutSec: [3, 60],
   maxAttempts: [1, 5], maxPerRun: [1, 30000], errorThreshold: [2, 50],
-  hourlyLimit: [10, 200], cooldownMinutes: [5, 120],
+  hourlyLimit: [10, 200], cooldownMinutes: [5, 120], dailyLimit: [10, 2000],
 });

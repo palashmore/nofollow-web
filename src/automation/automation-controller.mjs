@@ -6,6 +6,7 @@ import { classifyError, ERR, REVIEW_CODES } from './errors.mjs';
 import { SESSION } from './session-detector.mjs';
 
 const E = ENGINE;
+const DAY_MS = 24 * 3600 * 1000;
 const sleepUntil = (ms, cancelled) => new Promise(res => {
   const end = Number.isFinite(ms) ? Date.now() + ms : Infinity;
   const t = setInterval(() => { if (cancelled() || Date.now() >= end) { clearInterval(t); res(); } }, 200);
@@ -49,9 +50,10 @@ const COUNTER = { UNFOLLOWED: 'unfollowed', CANCELLED: 'unfollowed', FOLLOWED: '
  *  - one bad profile never ends the batch.
  */
 export class AutomationController extends EventEmitter {
-  constructor({ ig, checkpoint, logger, getSettings, job = 'unfollow', whitelist, profileMeta }) {
+  constructor({ ig, checkpoint, logger, getSettings, job = 'unfollow', whitelist, profileMeta, actionsSince }) {
     super();
     Object.assign(this, { ig, checkpoint, logger, getSettings, whitelist, profileMeta });
+    this.actionsSince = actionsSince || (t => checkpoint.actionsSince?.(t) ?? 0);
     this.job = JOBS[job];
     this.status = E.IDLE; this.pauseReason = null; this.run = null;
     this.stats = this.#blank(); this.stopFlag = false; this.pauseFlag = false; this.resuming = false;
@@ -74,6 +76,7 @@ export class AutomationController extends EventEmitter {
       job: this.job.name, status: this.status, pauseReason: this.pauseReason, runId: this.run?.runId || null, ...s,
       remaining: Math.max(0, s.selected - s.processed),
       hourlyActions: recentHourly, hourlyLimit: cfg.hourlyLimit || 60, cooldownMinutes: cfg.cooldownMinutes || 20,
+      dailyActions: this.actionsSince(now - DAY_MS), dailyLimit: cfg.dailyLimit || 150,
       circadianActive,
       profile: cfg.executionProfile, intervalSec: cfg.actionIntervalSec, navigationTimeoutSec: cfg.navigationTimeoutSec, elementTimeoutSec: cfg.elementTimeoutSec, maxAttempts: cfg.maxAttempts,
     };
@@ -185,6 +188,12 @@ export class AutomationController extends EventEmitter {
       if (this.pauseFlag) { this.pauseFlag = false; this.#to(E.PAUSED, 'Paused by user'); continue; }
       const u = queue[i];
       if (this.checkpoint.isFinal(u)) { this.stats.processed++; i++; this.#emit(); continue; }   // finished meanwhile (earlier run / restart)
+      const dailyLimit = this.getSettings().dailyLimit || 150, dailyDone = this.actionsSince(Date.now() - DAY_MS);
+      if (dailyDone >= dailyLimit) {                                                               // persisted across restarts and jobs
+        if (this.stats.operation?.startsWith('Daily')) await sleepUntil(5000, () => this.stopFlag || this.pauseFlag);
+        else { this.logger.warn(`Daily action limit reached (${dailyDone} in the last 24 h, limit ${dailyLimit}). Waiting until the window frees up; Pause or Stop to end the wait.`); this.#op(`Daily action limit reached (${dailyLimit} in 24 h): waiting`, null); }
+        continue;
+      }
       const outcome = await this.#process(u, this.getSettings());                                 // 'done' | 'paused'
       if (outcome === 'paused') continue;                                                         // same account again after a verified resume
       this.stats.processed++; i++; this.#emit();
@@ -205,8 +214,8 @@ export class AutomationController extends EventEmitter {
           this.#op('Waiting before next account', null);
           const t0 = Date.now();
           const isCustom = this.getSettings().executionProfile === 'custom';
-          // Daily Safety Budgeting (Human Curve): ±15% natural jitter for preset profiles; fixed for custom
-          const jitter = isCustom ? 1.0 : (0.85 + Math.random() * 0.3);
+          // Human curve: preset profiles wait the interval plus up to 30% (never less than configured); custom is fixed
+          const jitter = isCustom ? 1.0 : (1 + Math.random() * 0.3);
           const hour = new Date().getHours();
           const circadianMultiplier = (!isCustom && hour >= 1 && hour < 6) ? 1.5 : 1.0;
 

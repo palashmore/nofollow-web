@@ -8,7 +8,7 @@ pauses on any Instagram warning; it never retries or works around a block, CAPTC
 
 ![Dashboard](docs/screenshots/1-dashboard.png)
 
-## What's new (December 2026)
+## What's new in 2.1.0 (December 2026)
 
 **Security**
 * Other websites can no longer read local files cross-origin: CORS headers are sent only for API routes, which require the pairing token.

@@ -130,7 +130,7 @@ export function createApp({ dataDir = PATHS.data, logsDir = PATHS.logs, ig, test
         app: 'nofollow-web',
         pid: process.pid,
         status: 'ok',
-        version: '2.0.0',
+        version: '2.1.0',
         pairing: {
           paired: pairing.getStatus().paired,
           activeSessions: pairing.getStatus().activeSessions

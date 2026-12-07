@@ -112,7 +112,7 @@ function route() {
   // fresh element every render so views never stack duplicate event listeners
   const old = $('#view'); const el = old.cloneNode(false); old.replaceWith(el);
   store.view = r.render(el) || null;
-  document.title = `${r.label} · NoFollow Web 2.0`;
+  document.title = `${r.label} · NoFollow Web 2.1`;
 }
 
 async function refresh() {

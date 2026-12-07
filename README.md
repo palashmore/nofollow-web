@@ -8,6 +8,30 @@ pauses on any Instagram warning; it never retries or works around a block, CAPTC
 
 ![Dashboard](docs/screenshots/1-dashboard.png)
 
+## What's new (December 2026)
+
+**Security**
+* Other websites can no longer read local files cross-origin: CORS headers are sent only for API routes, which require the pairing token.
+* The screenshot route is confined to `logs/shots`; it could previously be used to read `data/pairing.json` and `data/import.json`.
+* Any host name other than loopback or the configured `NF_HOST` is refused (blocks DNS rebinding).
+
+**Safety**
+* **Daily action limit** (default 150, range 10-2000): verified unfollows, cancels and follows of all jobs, counted from the saved
+  history over a rolling 24 hours, so it survives restarts. When reached, the run waits and the panel says why; Pause or Stop end the wait.
+* Preset profiles never run faster than the configured interval: jitter only adds time (interval to interval + 30 %).
+
+**Use from your phone**
+* `NF_HOST` serves the dashboard on the PC's Tailscale / LAN address as well; loopback stays primary (see
+  [Use from your phone](#use-from-your-phone-tailscale)).
+* Every request from that address needs the pairing PIN once; the token is then remembered on the phone for 30 days.
+* Settings > **Show pairing PIN** issues a fresh PIN without restarting the app.
+* The live event stream accepts the pairing token, so remote dashboards (phone or Vercel) update live.
+
+**Tests and docs**
+* The regression test on the author's real export skips when the export is absent (`NF_EXPORT_DIR` overrides the path).
+* New tests: daily limit across jobs, no CORS on files, path traversal, bound address with token, rebinding refusal, event stream token.
+* README documents the rate limits, jitter, night slowdown, real setting ranges and the phone setup.
+
 ## Install and run (Windows)
 
 1. Install **Node.js 20 or newer** (https://nodejs.org) and **Google Chrome**. Check with `node -v`.

@@ -231,7 +231,7 @@ document.addEventListener('click', async e => {
   if (e.target.closest('#btn-agent-status')) {
     const confirmed = await confirmModal({
       title: 'Windows Local Agent Connection',
-      body: `<p>Connected to Local Agent on <code>${esc(getAgentUrl() || 'http://127.0.0.1:4173')}</code>.</p><p>Would you like to disconnect or re-pair?</p>`,
+      body: `<p>Connected to Local Agent on <code>${esc(getAgentUrl() || location.origin)}</code>.</p><p>Would you like to disconnect or re-pair?</p>`,
       confirmText: 'Disconnect / Re-pair',
       danger: true
     });
@@ -263,12 +263,12 @@ async function init() {
     $('#view').innerHTML = `
       <div class="empty" style="max-width:540px;margin:40px auto;text-align:left">
         <h2>${remote ? 'Connect Windows Local Agent' : 'Cannot Reach NoFollow Web Server'}</h2>
-        <p>${remote
-          ? 'This Vercel dashboard communicates exclusively with your local Windows Playwright agent on loopback (<code>127.0.0.1:4173</code>).'
-          : esc(e.message)}</p>
+        <p>${!remote ? esc(e.message)
+          : getAgentUrl() === '' ? 'This dashboard is served by NoFollow Web on your PC over your private network. Pair this device once with the PIN shown on the PC.'
+          : 'This Vercel dashboard communicates exclusively with your local Windows Playwright agent on loopback (<code>127.0.0.1:4173</code>).'}</p>
         <div class="card" style="margin-top:16px">
           <h3>Enter Pairing PIN</h3>
-          <p class="sub">Check your Windows terminal or run <code>node unfollow.mjs</code> to see your 6-character PIN (e.g. <code>NF-7429</code>):</p>
+          <p class="sub">The PIN is printed in the NoFollow Web window on the PC at start, or on the PC's dashboard under Settings &gt; "Show pairing PIN" (e.g. <code>NF-7429</code>, valid 15 minutes):</p>
           <input type="text" id="pair-pin-field" placeholder="Enter PIN (e.g. NF-7429)" style="width:100%;padding:10px;font-size:16px;margin:8px 0;text-transform:uppercase">
           <div class="row" style="margin-top:10px;gap:8px">
             <button class="btn primary" id="btn-pair-submit">Connect Local Agent</button>

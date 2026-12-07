@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'path';
 import fs from 'fs';
+import http from 'http';
 import { createApp } from '../src/server.mjs';
 
 const TEST_DIR = path.join(process.cwd(), 'tests', 'fixtures', 'cors-test-data');
@@ -83,6 +84,57 @@ test('Cross-Origin & PNA: preflight OPTIONS and authentication from Vercel', asy
     assert.equal(escape.status, 404, 'path traversal out of logs/shots is refused');
     const escape2 = await fetch(`${base}/assets/%2E%2E/package.json`);
     assert.equal(escape2.status, 404, 'path traversal out of assets is refused');
+  } finally {
+    app.server.closeAllConnections?.();
+    app.server.close();
+    cleanup();
+  }
+});
+
+/** Raw request so the Host header can be set (fetch overwrites it). Resolves on the response head. */
+const raw = (port, path, { host, method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
+  const r = http.request({ host: '127.0.0.1', port, path, method, headers: { ...(host ? { Host: host } : {}), ...headers } }, res => {
+    resolve({ status: res.statusCode, headers: res.headers }); res.destroy();   // the event stream never ends: the head is enough
+  });
+  r.on('error', reject); if (body) r.write(body); r.end();
+});
+
+test('Tailscale / LAN address: the dashboard loads, the API needs the pairing token, other host names are refused', async () => {
+  cleanup();
+  const tail = '100.64.0.9';
+  const app = createApp({ dataDir: path.join(TEST_DIR, 'data'), logsDir: path.join(TEST_DIR, 'logs'), host: tail });
+  await new Promise(res => app.server.listen(0, '127.0.0.1', res));
+  const port = app.server.address().port;
+  try {
+    assert.equal((await raw(port, '/', { host: `${tail}:${port}` })).status, 200, 'the page itself loads on the bound address');
+    assert.equal((await raw(port, '/api/ping', { host: `${tail}:${port}` })).status, 200, 'health check is public');
+    assert.equal((await raw(port, '/api/state', { host: `${tail}:${port}` })).status, 401, 'API from the bound address needs the token');
+    assert.equal((await raw(port, '/api/state', { host: `evil.example:${port}` })).status, 403, 'any other host name is refused (DNS rebinding)');
+    assert.equal((await raw(port, '/api/state')).status, 200, 'loopback keeps working without a token');
+
+    const pin = app.pairing.getOrCreatePin();
+    const paired = await raw(port, '/api/pairing/pair', { host: `${tail}:${port}`, method: 'POST', headers: { 'Content-Type': 'application/json', 'X-NoFollow': '1' }, body: JSON.stringify({ pin }) });
+    assert.equal(paired.status, 200);
+    const token = app.pairing.state.sessions[0].token;
+    assert.equal((await raw(port, '/api/state', { host: `${tail}:${port}`, headers: { Authorization: `Bearer ${token}` } })).status, 200, 'paired device can use the API');
+    const events = await raw(port, `/api/events?token=${token}`, { host: `${tail}:${port}` });
+    assert.equal(events.status, 200, 'event stream accepts the token as a query parameter');
+    assert.match(events.headers['content-type'], /event-stream/);
+    assert.equal((await raw(port, '/api/events', { host: `${tail}:${port}` })).status, 401);
+  } finally {
+    app.server.closeAllConnections?.();
+    app.server.close();
+    cleanup();
+  }
+});
+
+test('No NF_HOST: a non-loopback Host header is refused', async () => {
+  cleanup();
+  const app = createApp({ dataDir: path.join(TEST_DIR, 'data'), logsDir: path.join(TEST_DIR, 'logs'), host: '' });
+  await new Promise(res => app.server.listen(0, '127.0.0.1', res));
+  const port = app.server.address().port;
+  try {
+    assert.equal((await raw(port, '/api/ping', { host: `100.64.0.9:${port}` })).status, 403);
   } finally {
     app.server.closeAllConnections?.();
     app.server.close();

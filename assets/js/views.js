@@ -902,13 +902,16 @@ export function settingsView(el) {
         <option value="dark">Dark (Obsidian)</option>
         <option value="light">Light (Silver)</option>
       </select></label></div>
-      <p class="sub" id="rate" style="margin:16px 0 0"></p><div class="row" style="margin-top:16px"><button class="btn primary" id="save">Save settings</button></div>
+      <p class="sub" id="rate" style="margin:16px 0 0"></p><div class="row" style="margin-top:16px"><button class="btn primary" id="save">Save settings</button><button class="btn ghost" id="pin" title="For a phone or the Vercel dashboard: start the app with NF_HOST set to this PC's Tailscale address (see README)">Show pairing PIN</button><span class="sub" id="pin-out"></span></div>
       <p class="sub" style="margin:12px 0 0;font-size:12px">Pause, Resume and Stop are on the Dashboard. Resume re-verifies your Instagram login before anything continues.</p></div>`;
   $('#s-browserChannel', el).value = s.browserChannel; $('#s-theme', el).value = s.theme; $('#s-executionProfile', el).value = s.executionProfile;
   const rate = () => { const v = +$('#s-actionIntervalSec', el).value; $('#rate', el).textContent = Number.isFinite(v) && v > 0 ? `About ${fmtNum(perHour({ actionIntervalSec: v }))} accounts per hour at this interval.` : ''; };
   $('#s-executionProfile', el).addEventListener('change', e => { const p = PROFILES[e.target.value]; if (p) $('#s-actionIntervalSec', el).value = p.intervalSec; rate(); });
   $('#s-actionIntervalSec', el).addEventListener('input', () => { const m = Object.entries(PROFILES).find(([, p]) => p.intervalSec === +$('#s-actionIntervalSec', el).value); $('#s-executionProfile', el).value = m ? m[0] : 'custom'; rate(); });
   rate();
+  $('#pin', el).addEventListener('click', async () => {
+    try { const r = await post('/api/pairing/code'); $('#pin-out', el).textContent = `PIN ${r.pin} (valid 15 minutes)`; } catch (e) { toast(e.message, 'err'); }
+  });
   $('#save', el).addEventListener('click', async () => {
     const body = {}; for (const k of ['actionIntervalSec', 'navigationTimeoutSec', 'elementTimeoutSec', 'maxAttempts', 'maxPerRun', 'errorThreshold', 'hourlyLimit', 'cooldownMinutes', 'dailyLimit']) body[k] = $(`#s-${k}`, el).value === '' ? NaN : Number($(`#s-${k}`, el).value);
     body.browserChannel = $('#s-browserChannel', el).value; body.theme = $('#s-theme', el).value;

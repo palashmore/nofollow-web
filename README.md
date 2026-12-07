@@ -84,6 +84,24 @@ You may open any number of **separate inspection tabs** (Browser health > "Open 
 They are tracked by id, never duplicated, detected when closed, and never touched by a running job. The engine uses exactly one
 automation tab and performs one action at a time.
 
+## Use from your phone (Tailscale)
+
+The engine always runs on the PC (it drives a real Chrome window). To control it from a phone, put the PC and the phone on
+a private network such as [Tailscale](https://tailscale.com), then start the app with the PC's Tailscale address:
+
+```
+$env:NF_HOST="100.x.y.z"; node unfollow.mjs
+```
+
+The dashboard is then also served at `http://100.x.y.z:4173`. On the phone, open that address and enter the **pairing PIN**
+printed in the PC's window (or Settings > **Show pairing PIN** on the PC's dashboard; a PIN is valid 15 minutes). Pairing is
+remembered on the phone for 30 days and can be revoked from Agent Settings or by deleting `data/pairing.json`.
+
+What stays protected: the PC's own dashboard (`127.0.0.1`) needs no PIN; every request from any other address needs the pairing
+token; only the exact address in `NF_HOST` is accepted as host name (anything else is refused); CORS is never opened for files.
+Never use a public address or port-forward the app to the internet: the PIN would be the only lock on an engine that can unfollow
+hundreds of accounts.
+
 ## Automation settings
 
 ![Settings](docs/screenshots/4-automation-settings.png)
@@ -123,7 +141,7 @@ report. Tokens and cookies are redacted from logs.
 ```
 npm test
 ```
-166 tests: export parsing, relationships, checkpoint and settings, session detection, engine state machine, unfollow and
+168 tests: export parsing, relationships, checkpoint and settings, session detection, engine state machine, unfollow and
 cancellation scenarios, real-browser tests against **mock Instagram pages** (all other traffic blocked), real-process tests for the
 single-instance guard and clean shutdown, and a UI end-to-end run. Nothing in the tests touches instagram.com or a real account.
 
@@ -149,4 +167,4 @@ single-instance guard and clean shutdown, and a UI end-to-end run. Nothing in th
 ## Data protection
 
 No passwords or cookies are read, stored or logged by this app; the login lives only in the browser profile. `profile/`, `data/`,
-`logs/` are git-ignored. The server listens on 127.0.0.1 only. Other websites get no CORS access to files or screenshots and need the pairing token for the API.
+`logs/` are git-ignored. The server listens on 127.0.0.1 (plus the `NF_HOST` address if you set one). Other websites and other devices get no CORS access to files or screenshots and need the pairing token for the API.

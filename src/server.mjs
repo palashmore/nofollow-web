@@ -27,9 +27,11 @@ import { VipScannerEngine } from './automation/vip-scanner.mjs';
 import { LiveRelationshipSyncEngine } from './automation/live-relationship-sync.mjs';
 
 const PORT = Number(process.env.PORT) || 4173;
+// Optional second address to serve, e.g. the PC's Tailscale IP: phones on that private network then open the dashboard and pair with the PIN.
+const HOST = process.env.NF_HOST || '';
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
-export function createApp({ dataDir = PATHS.data, logsDir = PATHS.logs, ig, testSettings, onShutdown } = {}) {
+export function createApp({ dataDir = PATHS.data, logsDir = PATHS.logs, ig, testSettings, onShutdown, host = HOST } = {}) {
   ensureDir(dataDir);
   const logger = new Logger(logsDir);
   const whitelist = new WhitelistService(path.join(dataDir, 'whitelist.json'));
@@ -487,9 +489,11 @@ export function createApp({ dataDir = PATHS.data, logsDir = PATHS.logs, ig, test
     }
   }
 
-  const server = http.createServer(async (req, res) => {
+  const handler = async (req, res) => {
     const origin = req.headers.origin;
-    const isLoopbackHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '');
+    const hostName = (req.headers.host || '').replace(/:\d+$/, '');
+    const isLoopbackHost = /^(127\.0\.0\.1|localhost)$/.test(hostName);
+    const isBoundHost = !!host && hostName === host;   // the extra address we were told to serve; any other name is DNS rebinding
 
     // CORS only for the API (which checks the pairing token); static files and screenshots stay same-origin only.
     if (origin && (req.url || '').startsWith('/api/')) {
@@ -508,14 +512,15 @@ export function createApp({ dataDir = PATHS.data, logsDir = PATHS.logs, ig, test
 
     const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
     try {
-      if (!isLoopbackHost && !origin) return json(res, 403, { error: 'Bad host' });
+      if (!isLoopbackHost && !isBoundHost && !origin) return json(res, 403, { error: 'Bad host' });
       if (url.pathname.startsWith('/api/')) {
         const isCrossOrigin = origin && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
-        if (isCrossOrigin) {
+        if (isCrossOrigin || !isLoopbackHost) {             // anything not from this PC's own browser needs the pairing token
           const publicRoutes = ['GET /api/ping', 'GET /api/health', 'GET /api/pairing/status', 'POST /api/pairing/pair'];
           const routeKey = `${req.method} ${url.pathname}`;
           if (!publicRoutes.includes(routeKey)) {
-            const token = req.headers.authorization;
+            // EventSource cannot send headers, so the event stream takes the token as a query parameter
+            const token = req.headers.authorization || (url.pathname === '/api/events' && url.searchParams.get('token'));
             if (!token || !pairing.validateToken(token)) {
               return json(res, 401, { error: 'Unauthorized: Pairing session required. Please connect with your local PIN.' });
             }
@@ -548,9 +553,10 @@ export function createApp({ dataDir = PATHS.data, logsDir = PATHS.logs, ig, test
       logger.error(`API error ${req.method} ${url.pathname}: ${e.message}`, { error: e.message });
       json(res, /already|Another automation|Nothing to do|Pause it first|Use Resume/.test(e.message) ? 409 : e.code === 'BROWSER_LAUNCH' ? 503 : 500, { error: e.message });
     }
-  });
+  };
+  const server = http.createServer(handler);
 
-  return { server, engines, engine: engines.unfollow, checkpoints, checkpoint: checkpoints.unfollow, accounts, logger, session, pairing, orchestrator, postArchive, storiesHighlights, intelligence, profileSync, vipScanner, liveSync, getSettings: () => settings };
+  return { server, handler, engines, engine: engines.unfollow, checkpoints, checkpoint: checkpoints.unfollow, accounts, logger, session, pairing, orchestrator, postArchive, storiesHighlights, intelligence, profileSync, vipScanner, liveSync, getSettings: () => settings };
 }
 
 const openUrl = url => { if (!process.env.NO_OPEN) exec(`start "" "${url}"`); };
@@ -591,21 +597,29 @@ export async function main() {
   let app, down = false;
   const shutdown = async () => {
     if (down) return; down = true;
-    try { if (app) { for (const e of Object.values(app.engines)) if (e.active) { e.stop(); } await new Promise(r => setTimeout(r, 1200)); await app.session.close(); app.server.closeAllConnections?.(); app.server.close(); } } finally { lock.release(); process.exit(0); }
+    try { if (app) { for (const e of Object.values(app.engines)) if (e.active) { e.stop(); } await new Promise(r => setTimeout(r, 1200)); await app.session.close(); for (const s of servers) { s.closeAllConnections?.(); s.close(); } } } finally { lock.release(); process.exit(0); }
   };
   app = createApp({ onShutdown: shutdown });
+  const servers = [app.server];
   process.on('unhandledRejection', e => app.logger.error(`Unhandled rejection: ${e?.message || e}`, { error: String(e?.message || e) }));
   app.server.on('error', e => {
     console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is used by another program (not NoFollow Web). Set a different port: $env:PORT=4180; node unfollow.mjs` : e.message);
     lock.release(); process.exit(1);
   });
+  if (HOST) {                                        // same app on the Tailscale / LAN address; loopback stays the primary listener
+    const extra = http.createServer(app.handler);
+    extra.on('error', e => console.error(`Could not listen on ${HOST}:${PORT} (${e.code || e.message}). Is NF_HOST an address of this PC?`));
+    extra.listen(PORT, HOST, () => console.log(`  Phone / other devices: http://${HOST}:${PORT}  (they must pair with the PIN)
+`));
+    servers.push(extra);
+  }
   app.server.listen(PORT, '127.0.0.1', () => {
     const url = `http://127.0.0.1:${PORT}`;
     const pin = app.pairing.getOrCreatePin();
     app.logger.info(`NoFollow Web running at ${url}`);
     console.log(`\n  ==============================================================`);
     console.log(`  NoFollow Web Local Agent: ${url}`);
-    console.log(`  Pairing PIN for Vercel Dashboard: ${pin}`);
+    console.log(`  Pairing PIN (phone / Vercel dashboard, valid 15 min; Settings > "Show pairing PIN" makes a new one): ${pin}`);
     console.log(`  Press Ctrl+C to stop cleanly.`);
     console.log(`  ==============================================================\n`);
     openUrl(url);

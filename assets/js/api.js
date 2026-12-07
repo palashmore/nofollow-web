@@ -11,7 +11,8 @@ export function isRemoteOrigin() {
 export function getAgentUrl() {
   if (typeof window === 'undefined') return '';
   if (!isRemoteOrigin()) return ''; // Use relative paths on local dashboard
-  return localStorage.getItem('nf-agent-url') || DEFAULT_LOCAL_AGENT;
+  // Served over plain http by the agent itself (e.g. its Tailscale address): same origin. Only the https Vercel copy needs an agent URL.
+  return localStorage.getItem('nf-agent-url') || (window.location.protocol === 'http:' ? '' : DEFAULT_LOCAL_AGENT);
 }
 
 export function setAgentUrl(url) {

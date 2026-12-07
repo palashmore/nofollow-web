@@ -3,6 +3,7 @@ import { atomicWriteJson, readJson } from '../utils/file-manager.mjs';
 import { STATUS, FINAL } from '../utils/constants.mjs';
 
 const MAX_RUNS = 100;
+export const ACTED = new Set([STATUS.UNFOLLOWED, STATUS.CANCELLED, STATUS.FOLLOWED]);
 
 /** Persistent per-account results + run history. Every change is written atomically at once. */
 export class CheckpointService {
@@ -15,6 +16,8 @@ export class CheckpointService {
   get(u) { return this.state.accounts[u] || null; }
   statusOf(u) { return this.get(u)?.status || STATUS.PENDING; }
   isFinal(u) { return FINAL.has(this.statusOf(u)); }
+  /** Verified actions since time `t` (ms): the persisted basis of the daily limit. */
+  actionsSince(t) { return Object.values(this.state.accounts).filter(a => ACTED.has(a.status) && Date.parse(a.lastAttemptAt) >= t).length; }
   save() { atomicWriteJson(this.file, this.state); }
 
   set(u, patch) {

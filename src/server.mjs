@@ -47,10 +47,12 @@ export function createApp({ dataDir = PATHS.data, logsDir = PATHS.logs, ig, test
   loaded.notes.forEach(n => logger.warn(n));
   if (testSettings) settings = { ...settings, ...testSettings };   // tests only: allows values below the UI minimums
   const session = ig || new BrowserSessionManager({ logger, channel: settings.browserChannel, lockFile: path.join(dataDir, '.browser.lock') });
+  // Instagram counts unfollows, cancels and follows together, so the daily limit spans every job's history.
+  const actionsSince = t => Object.values(checkpoints).reduce((n, c) => n + c.actionsSince(t), 0);
   const engines = {
-    unfollow: new AutomationController({ ig: session, checkpoint: checkpoints.unfollow, logger, getSettings: () => settings, job: 'unfollow', whitelist, profileMeta }),
-    cancel: new PendingRequestCancellationEngine({ ig: session, checkpoint: checkpoints.cancel, logger, getSettings: () => settings, accountService: accounts, whitelist }),
-    follow: new AutomationController({ ig: session, checkpoint: checkpoints.follow, logger, getSettings: () => settings, job: 'follow', whitelist, profileMeta }),
+    unfollow: new AutomationController({ ig: session, checkpoint: checkpoints.unfollow, logger, getSettings: () => settings, job: 'unfollow', whitelist, profileMeta, actionsSince }),
+    cancel: new PendingRequestCancellationEngine({ ig: session, checkpoint: checkpoints.cancel, logger, getSettings: () => settings, accountService: accounts, whitelist, actionsSince }),
+    follow: new AutomationController({ ig: session, checkpoint: checkpoints.follow, logger, getSettings: () => settings, job: 'follow', whitelist, profileMeta, actionsSince }),
   };
   const vipScanner = new VipScannerEngine({ ig: session, profileMeta, whitelist, logger, getSettings: () => settings, accountService: accounts });
   const liveSync = new LiveRelationshipSyncEngine({ ig: session, accountService: accounts, profileMeta, logger });
@@ -489,7 +491,8 @@ export function createApp({ dataDir = PATHS.data, logsDir = PATHS.logs, ig, test
     const origin = req.headers.origin;
     const isLoopbackHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '');
 
-    if (origin) {
+    // CORS only for the API (which checks the pairing token); static files and screenshots stay same-origin only.
+    if (origin && (req.url || '').startsWith('/api/')) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Access-Control-Allow-Private-Network', 'true');
@@ -531,10 +534,12 @@ export function createApp({ dataDir = PATHS.data, logsDir = PATHS.logs, ig, test
         return await api(req, res, url);
       }
       let rel = decodeURIComponent(url.pathname); if (rel === '/') rel = '/index.html';
-      const file = path.join(ROOT, rel);
-      const allowed = rel === '/index.html' || rel.startsWith('/assets/') || rel.startsWith('/pages/') || (rel.startsWith('/shots/') && fs.existsSync(path.join(PATHS.logs, rel)));
-      if (!allowed || !path.resolve(file).startsWith(ROOT)) return json(res, 404, { error: 'Not found' });
-      const target = rel.startsWith('/shots/') ? path.join(PATHS.logs, rel) : file;
+      const isShot = rel.startsWith('/shots/');
+      const dir = isShot ? PATHS.shots : ROOT;
+      const target = path.join(dir, isShot ? rel.slice('/shots/'.length) : rel);
+      const allowed = rel === '/index.html' || rel.startsWith('/assets/') || rel.startsWith('/pages/') || isShot;
+      // the resolved file must stay inside its folder: "/shots/../../data/x" is refused
+      if (!allowed || !path.resolve(target).startsWith(path.resolve(dir) + path.sep)) return json(res, 404, { error: 'Not found' });
       fs.readFile(target, (e, buf) => {
         if (e) return json(res, 404, { error: 'Not found' });
         res.writeHead(200, { 'Content-Type': MIME[path.extname(target)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); res.end(buf);

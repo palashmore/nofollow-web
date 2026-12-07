@@ -91,16 +91,25 @@ automation tab and performs one action at a time.
 | Setting | Default | Range |
 |---|---|---|
 | Execution profile | Balanced | Safe 30 s, Balanced 15 s, Fast 8 s, or Custom |
-| Action interval (fixed wait between accounts) | 15 s | 5-600 |
+| Action interval (wait between accounts) | 15 s | 2-600 |
 | Navigation timeout | 30 s | 10-120 |
 | Element detection timeout | 10 s | 3-60 |
 | Retries per account | 2 | 1-5 |
-| Max accounts per run | 800 | 1-5000 |
+| Max accounts per run | 800 | 1-30000 |
 | Failure streak limit (safety pause) | 8 | 2-50 |
+| Hourly action limit (then auto-cooldown) | 60 | 10-200 |
+| Auto-cooldown duration | 20 min | 5-120 |
+| Daily action limit (all jobs, survives restarts) | 150 | 10-2000 |
 
 Saved in `data/settings.json`; the panel shows the configuration in use; changes apply to the wait in progress. Invalid values are
-**rejected with a message**, never clamped or changed silently. The interval is fixed (no randomisation), there is one worker and
-no parallel tabs. Speed is never raised automatically. Rough rate: 3600 / (interval + about 6 s) accounts per hour.
+**rejected with a message**, never clamped or changed silently. There is one worker and no parallel tabs. Speed is never raised
+automatically: the Safe / Balanced / Fast profiles wait the interval plus a random 0-30 % (a custom interval is fixed), and between
+01:00 and 06:00 the wait is 1.5x. Rough rate: 3600 / (interval + about 6 s) accounts per hour.
+
+Rate limits: after `Hourly action limit` verified actions in a rolling hour the engine cools down for `Auto-cooldown duration`. The
+`Daily action limit` counts verified unfollows, cancels and follows together from the saved history, so it holds across restarts;
+when it is reached the run waits (visible as "Daily action limit reached" on the panel) until the 24-hour window frees up. Pause or
+Stop end the wait. Only confirmed actions count; "already unfollowed", skipped and failed accounts do not.
 
 ## Logs, history, checkpoint
 
@@ -114,7 +123,7 @@ report. Tokens and cookies are redacted from logs.
 ```
 npm test
 ```
-101 tests: export parsing, relationships, checkpoint and settings, session detection, engine state machine, unfollow and
+166 tests: export parsing, relationships, checkpoint and settings, session detection, engine state machine, unfollow and
 cancellation scenarios, real-browser tests against **mock Instagram pages** (all other traffic blocked), real-process tests for the
 single-instance guard and clean shutdown, and a UI end-to-end run. Nothing in the tests touches instagram.com or a real account.
 
@@ -140,4 +149,4 @@ single-instance guard and clean shutdown, and a UI end-to-end run. Nothing in th
 ## Data protection
 
 No passwords or cookies are read, stored or logged by this app; the login lives only in the browser profile. `profile/`, `data/`,
-`logs/` are git-ignored. The server listens on 127.0.0.1 only and rejects requests from other sites.
+`logs/` are git-ignored. The server listens on 127.0.0.1 only. Other websites get no CORS access to files or screenshots and need the pairing token for the API.
